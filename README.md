@@ -5,7 +5,6 @@
 в браузере и не отправляется на сервер.
 
 [Открыть сайт](https://dermascreen-app.github.io/) ·
-[Запасной адрес](https://dermascreen.pages.dev/) ·
 [Документация](docs/00_Оглавление.md)
 
 ![Экран результата на примере обычной родинки](docs/media/site-result-nevus.jpg)

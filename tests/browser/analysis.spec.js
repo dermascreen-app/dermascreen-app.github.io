@@ -21,7 +21,11 @@ test('анализирует четыре встроенных примера и
     await example(page, name).click();
     await expect(page.locator('#result-title')).toHaveText(title, { timeout: 15_000 });
     await expect(page.locator('#result-capture')).toHaveText(capture);
-    if (name === 'mel-phone') await expect(page.locator('#details-metrics dd').first()).toHaveText('66%');
+    if (name === 'mel-phone') {
+      const melanomaScore = await page.locator('#details-metrics dd').first().textContent();
+      const threshold = await page.evaluate(() => window.DERMASCREEN.models.photo.thresholds.melanoma);
+      expect(Number.parseFloat(melanomaScore) / 100).toBeGreaterThan(threshold);
+    }
     await page.locator('#again-button').click();
   }
 

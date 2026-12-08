@@ -221,7 +221,7 @@ bullet(s, 0.75, 1.7, 11.8, [
     ('Нейросеть работает в браузере ', '(TensorFlow.js) — без сервера.'),
     ('Вывод: ', 'цветовая индикация, риск-скор 0–100, памятка ABCDE.'),
 ], size=20, gap=16)
-rrect(s, 0.75, 4.5, 7.5, 0.9, LIGHT, 'https://alligator112.github.io/dermascreen-app.github.io/', tcolor=ACCENT, tsize=16, bold=False)
+rrect(s, 0.75, 4.5, 7.5, 0.9, LIGHT, 'https://dermascreen-app.github.io/', tcolor=ACCENT, tsize=16, bold=False)
 
 # ================= 10. Итоги =================
 s = add_slide()

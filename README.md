@@ -4,7 +4,7 @@
 и для снимка через дерматоскоп используются разные модели. Снимок обрабатывается
 в браузере и не отправляется на сервер.
 
-[Открыть сайт](https://alligator112.github.io/dermascreen-app.github.io/) ·
+[Открыть сайт](https://dermascreen-app.github.io/) ·
 [Запасной адрес](https://dermascreen.pages.dev/) ·
 [Документация](docs/00_Оглавление.md)
 

@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 from pathlib import Path
+from runpy import run_path
 from textwrap import dedent
 
 HERE = Path(__file__).resolve().parent
@@ -296,7 +297,7 @@ def build_notebook():
         files.download(bundle)
     """)
     OUTPUT.write_text(json.dumps({
-        'cells':cells,'metadata':bcn['metadata'],'nbformat':4,'nbformat_minor':0
+        'cells': run_path(str(HERE.parent / 'evaluation.py'))['notebook_cells']('dermoscopy') + cells,'metadata':bcn['metadata'],'nbformat':4,'nbformat_minor':0
     },ensure_ascii=False,indent=1)+'\n',encoding='utf-8')
     print(OUTPUT.name,OUTPUT.stat().st_size)
 

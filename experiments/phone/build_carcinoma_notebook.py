@@ -17,6 +17,7 @@ import gzip
 import hashlib
 import json
 from pathlib import Path
+from runpy import run_path
 from textwrap import dedent
 
 HERE = Path(__file__).resolve().parent
@@ -389,7 +390,7 @@ def build_notebook():
         'language_info': {'name': 'python'},
     }
     NOTEBOOK.write_text(json.dumps(
-        dict(cells=cells, metadata=metadata, nbformat=4, nbformat_minor=0),
+        dict(cells=run_path(str(HERE.parent / 'evaluation.py'))['notebook_cells']('phone') + cells, metadata=metadata, nbformat=4, nbformat_minor=0),
         ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     print('Notebook:', NOTEBOOK.name, NOTEBOOK.stat().st_size, 'bytes',
           '| ячеек:', len(cells))

@@ -155,6 +155,54 @@
     }
   }
 
+  function checkPhotoQuality(image, width, height) {
+    // Уменьшение до одного масштаба делает оценку резкости сопоставимой для разных разрешений.
+    const scale = Math.min(1, 256 / Math.max(width, height));
+    const sampleWidth = Math.max(3, Math.round(width * scale));
+    const sampleHeight = Math.max(3, Math.round(height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = sampleWidth;
+    canvas.height = sampleHeight;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, sampleWidth, sampleHeight);
+    context.drawImage(image, 0, 0, sampleWidth, sampleHeight);
+
+    const { data } = context.getImageData(0, 0, sampleWidth, sampleHeight);
+    const luminance = new Float32Array(sampleWidth * sampleHeight);
+    let brightnessSum = 0;
+    let darkPixels = 0;
+    for (let pixel = 0; pixel < luminance.length; pixel++) {
+      const offset = pixel * 4;
+      const brightness = 0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2];
+      luminance[pixel] = brightness;
+      brightnessSum += brightness;
+      if (brightness < 60) darkPixels++;
+    }
+
+    // Просим переснять только если и средняя яркость низкая, и большая часть кадра в тени.
+    if (brightnessSum / luminance.length < 50 && darkPixels / luminance.length >= 0.8) {
+      return 'Снимок слишком тёмный. Переснимите при хорошем рассеянном свете, чтобы участок кожи был виден без теней.';
+    }
+
+    // Лапласиан измеряет резкие изменения яркости. На сильно размытом кадре их мало.
+    let squaredEdges = 0;
+    for (let y = 1; y < sampleHeight - 1; y++) {
+      for (let x = 1; x < sampleWidth - 1; x++) {
+        const pixel = y * sampleWidth + x;
+        const edge = 4 * luminance[pixel] - luminance[pixel - 1] - luminance[pixel + 1]
+          - luminance[pixel - sampleWidth] - luminance[pixel + sampleWidth];
+        squaredEdges += edge * edge;
+      }
+    }
+    const edgeEnergy = squaredEdges / ((sampleWidth - 2) * (sampleHeight - 2));
+    if (edgeEnergy < 4) {
+      return 'Снимок выглядит размытым. Наведите фокус на участок кожи и держите камеру неподвижно, пока снимаете.';
+    }
+
+    return '';
+  }
+
   function toTensor(image) {
     // Для крупных кадров ограничиваем размер буфера Canvas.
     const maxCanvasPixels = 2_500_000;
@@ -349,6 +397,14 @@
         return;
       }
 
+      stage = 'quality';
+      const qualityProblem = checkPhotoQuality(image, width, height);
+      if (qualityProblem) {
+        showError(qualityProblem);
+        setStatus('');
+        return;
+      }
+
       stage = 'load';
       setStatus('Загружаем данные для анализа…', 'busy');
       const model = await loadModel(captureType);
@@ -367,6 +423,7 @@
       const messages = {
         example: 'Не удалось загрузить пример. Выберите свой снимок.',
         decode: 'Снимок не открылся. Выберите исправный файл JPEG, PNG или WebP.',
+        quality: 'Не удалось проверить качество снимка. Попробуйте выбрать снимок ещё раз.',
         load: 'Не удалось загрузить данные для анализа. Проверьте интернет и попробуйте ещё раз.',
         predict: 'Не удалось выполнить анализ. Попробуйте ещё раз или выберите другой снимок.'
       };

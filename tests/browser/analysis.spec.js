@@ -139,15 +139,69 @@ test('устаревшая загрузка примера не заменяет
   }
 });
 
-test('принимает корректный PNG меньше 1 КБ и сообщает об ошибке декодирования', async ({ page }) => {
+test('проверяет свет и резкость при загрузке фото в обоих режимах', async ({ page }) => {
+  await page.goto('/');
+  const file = page.locator('#photo');
+  const submit = page.locator('#submit-button');
+  const error = page.locator('#file-error');
+  const result = page.locator('#result');
+  const cases = [
+    ['nev-phone', 'photo', 'Обычное фото'],
+    ['mel-dermoscopy', 'dermoscopy', 'Дерматоскопия']
+  ];
+
+  for (const [name, mode, capture] of cases) {
+    await page.locator('input[value="' + mode + '"]').check();
+    for (const [effect, hint] of [
+      ['brightness(19%)', /Снимок слишком тёмный.*при хорошем рассеянном свете/],
+      ['blur(14px)', /Снимок выглядит размытым.*Наведите фокус/]
+    ]) {
+      const base64 = await page.evaluate(async ({ name, effect }) => {
+        const image = new Image();
+        image.src = 'examples/' + name + '.jpg';
+        await image.decode();
+        const scale = 512 / Math.max(image.width, image.height);
+        const width = Math.round(image.width * scale);
+        const height = Math.round(image.height * scale);
+        const canvas = document.createElement('canvas');
+        const margin = 56;
+        canvas.width = width + 2 * margin;
+        canvas.height = height + 2 * margin;
+        const context = canvas.getContext('2d');
+        context.filter = effect;
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+        const cropped = document.createElement('canvas');
+        cropped.width = width;
+        cropped.height = height;
+        cropped.getContext('2d').drawImage(canvas, margin, margin, width, height, 0, 0, width, height);
+        return cropped.toDataURL('image/png').split(',')[1];
+      }, { name, effect });
+
+      await file.setInputFiles({ name: name + '.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') });
+      await submit.click();
+      await expect(error).toHaveText(hint);
+      await expect(result).toBeHidden();
+      await expect(submit).toBeEnabled();
+    }
+
+    await file.setInputFiles(path.join(__dirname, '../../web/examples', name + '.jpg'));
+    await expect(error).toBeHidden();
+    await submit.click();
+    await expect(result).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('#result-capture')).toHaveText(capture);
+    await page.locator('#again-button').click();
+  }
+});
+
+test('различает корректный PNG без деталей и повреждённый файл', async ({ page }) => {
   await page.goto('/');
   const file = page.locator('#photo');
   await file.setInputFiles(path.join(__dirname, 'solid-224.png'));
-  await expect(page.locator('#submit-button')).toBeEnabled();
   await page.locator('#submit-button').click();
-  await expect(page.locator('#result')).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('#result-dimensions')).toHaveText('224 × 224 пикс.');
-  await page.locator('#again-button').click();
+  await expect(page.locator('#file-error')).toContainText('Снимок выглядит размытым');
+  await expect(page.locator('#result')).toBeHidden();
+
   await file.setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('broken') });
   await page.locator('#submit-button').click();
   await expect(page.locator('#file-error')).toContainText('Снимок не открылся');

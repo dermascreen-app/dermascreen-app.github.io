@@ -77,6 +77,14 @@ h1 { max-width: 12ch; font-weight: 710; font-size: clamp(38px, 6.25vw, 84px); le
 .file-meta { min-width: 0; margin-top: 8px; color: var(--muted); font-size: 12px; }
 #file-name { overflow-wrap: anywhere; }
 .form-error { margin-top: 8px; color: var(--error); font-size: 14px; }
+.quality-warning:not(:empty) {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--signal-bg);
+  color: var(--signal-ink);
+  font-size: 14px;
+}
 .action { display: block; width: 100%; min-height: 48px; margin-top: 16px; padding: 10px 15px; border: 1px solid transparent; border-radius: var(--button-radius); color: var(--on-accent); background: var(--accent); font-weight: 660; cursor: pointer; }
 .action:hover { filter: brightness(.93); }
 .action:disabled { opacity: .58; cursor: default; }

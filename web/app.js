@@ -11,6 +11,7 @@
     file: null,
     objectUrl: null,
     captureType: 'photo',
+    qualityWarning: '',
     operation: null
   };
   const modelLoads = new Map();
@@ -24,6 +25,7 @@
     replace: $('replace-photo'),
     fileName: $('file-name'),
     fileError: $('file-error'),
+    qualityWarning: $('quality-warning'),
     submit: $('submit-button'),
     status: $('model-status'),
     result: $('result'),
@@ -53,6 +55,11 @@
 
   function clearError() { showError(''); }
 
+  function setQualityWarning(text) {
+    state.qualityWarning = text;
+    el.qualityWarning.textContent = text;
+  }
+
   /* ---------- Файл ---------- */
   function humanSize(bytes) {
     return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} МБ` : `${Math.round(bytes / 1024)} КБ`;
@@ -78,7 +85,8 @@
 
   function updateSubmit() {
     el.submit.disabled = Boolean(state.operation) || !state.file;
-    el.submit.textContent = state.operation ? 'Проверяю…' : 'Проверить снимок';
+    const action = state.qualityWarning ? 'Всё равно проверить' : 'Проверить снимок';
+    el.submit.textContent = state.operation ? 'Проверяю…' : action;
   }
 
   function setFile(file, sourceLabel) {
@@ -105,6 +113,7 @@
   function cancelOperation() {
     state.operation?.abort();
     state.operation = null;
+    setQualityWarning('');
     setStatus('');
     updateSubmit();
   }
@@ -155,8 +164,38 @@
     }
   }
 
+  function measurePhotoRegion(luminance, width, height, inset) {
+    const left = Math.max(1, Math.round(width * inset));
+    const top = Math.max(1, Math.round(height * inset));
+    const right = width - left;
+    const bottom = height - top;
+    const pixelCount = (right - left) * (bottom - top);
+    let brightnessSum = 0;
+    let litPixels = 0;
+    let squaredEdges = 0;
+
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) {
+        const pixel = y * width + x;
+        const brightness = luminance[pixel];
+        brightnessSum += brightness;
+        if (brightness >= 100) litPixels++;
+        // Лапласиан оценивает резкость по перепадам яркости у соседних пикселей.
+        const edge = 4 * brightness - luminance[pixel - 1] - luminance[pixel + 1]
+          - luminance[pixel - width] - luminance[pixel + width];
+        squaredEdges += edge * edge;
+      }
+    }
+
+    return {
+      brightness: brightnessSum / pixelCount,
+      litShare: litPixels / pixelCount,
+      edgeEnergy: squaredEdges / pixelCount
+    };
+  }
+
   function checkPhotoQuality(image, width, height) {
-    // Уменьшение до одного масштаба делает оценку резкости сопоставимой для разных разрешений.
+    // Единый масштаб позволяет сравнивать резкость кадров разного разрешения.
     const scale = Math.min(1, 256 / Math.max(width, height));
     const sampleWidth = Math.max(3, Math.round(width * scale));
     const sampleHeight = Math.max(3, Math.round(height * scale));
@@ -164,39 +203,28 @@
     canvas.width = sampleWidth;
     canvas.height = sampleHeight;
     const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.imageSmoothingQuality = 'high';
     context.fillStyle = '#fff';
     context.fillRect(0, 0, sampleWidth, sampleHeight);
     context.drawImage(image, 0, 0, sampleWidth, sampleHeight);
 
     const { data } = context.getImageData(0, 0, sampleWidth, sampleHeight);
     const luminance = new Float32Array(sampleWidth * sampleHeight);
-    let brightnessSum = 0;
-    let darkPixels = 0;
     for (let pixel = 0; pixel < luminance.length; pixel++) {
       const offset = pixel * 4;
-      const brightness = 0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2];
-      luminance[pixel] = brightness;
-      brightnessSum += brightness;
-      if (brightness < 60) darkPixels++;
+      luminance[pixel] = 0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2];
     }
 
-    // Просим переснять только если и средняя яркость низкая, и большая часть кадра в тени.
-    if (brightnessSum / luminance.length < 50 && darkPixels / luminance.length >= 0.8) {
+    // Оцениваем освещение вдали от краёв, где часто видна рамка дерматоскопа.
+    const region = measurePhotoRegion(luminance, sampleWidth, sampleHeight, 0.16);
+    if (region.brightness < 80 && region.litShare <= 0.08) {
       return 'Снимок слишком тёмный. Переснимите при хорошем рассеянном свете, чтобы участок кожи был виден без теней.';
     }
 
-    // Лапласиан измеряет резкие изменения яркости. На сильно размытом кадре их мало.
-    let squaredEdges = 0;
-    for (let y = 1; y < sampleHeight - 1; y++) {
-      for (let x = 1; x < sampleWidth - 1; x++) {
-        const pixel = y * sampleWidth + x;
-        const edge = 4 * luminance[pixel] - luminance[pixel - 1] - luminance[pixel + 1]
-          - luminance[pixel - sampleWidth] - luminance[pixel + sampleWidth];
-        squaredEdges += edge * edge;
-      }
-    }
-    const edgeEnergy = squaredEdges / ((sampleWidth - 2) * (sampleHeight - 2));
-    if (edgeEnergy < 4) {
+    // Отдельная оценка центра сохраняет снимки с резким участком на гладком фоне.
+    const minimumEdgeEnergy = 12;
+    if (region.edgeEnergy < minimumEdgeEnergy &&
+        measurePhotoRegion(luminance, sampleWidth, sampleHeight, 0.32).edgeEnergy < minimumEdgeEnergy) {
       return 'Снимок выглядит размытым. Наведите фокус на участок кожи и держите камеру неподвижно, пока снимаете.';
     }
 
@@ -343,7 +371,7 @@
     return new File([blob], name, { type: blob.type || 'image/jpeg' });
   }
 
-  async function analyze(exampleButton = null) {
+  async function analyze(exampleButton = null, acceptQualityWarning = false) {
     if (state.operation && !exampleButton) return;
 
     cancelOperation();
@@ -398,11 +426,13 @@
       }
 
       stage = 'quality';
-      const qualityProblem = checkPhotoQuality(image, width, height);
-      if (qualityProblem) {
-        showError(qualityProblem);
-        setStatus('');
-        return;
+      if (!acceptQualityWarning) {
+        const warning = checkPhotoQuality(image, width, height);
+        if (warning) {
+          setQualityWarning(warning);
+          setStatus('');
+          return;
+        }
       }
 
       stage = 'load';
@@ -444,6 +474,7 @@
   function resetView() {
     clearResult();
     clearError();
+    setQualityWarning('');
     el.workbench.hidden = false;
     updateSubmit();
     el.workbench.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -488,7 +519,7 @@
 
     el.form.addEventListener('submit', (event) => {
       event.preventDefault();
-      analyze();
+      analyze(null, Boolean(state.qualityWarning));
     });
 
     el.again.addEventListener('click', resetView);

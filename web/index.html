@@ -10,10 +10,10 @@
   <meta property="og:description" content="Загрузите снимок — автоматический анализ оценит сходство с опасными образованиями. Не медицинский прибор.">
   <meta property="og:type" content="website">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
   <script defer src="config.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
-  <script defer src="app.js?v=2"></script>
+  <script defer src="app.js?v=4"></script>
 </head>
 <body>
   <header class="site-header shell">
@@ -78,6 +78,7 @@
         <p class="capture-hint">Снимите один участок крупно, при хорошем свете. Проверьте, что он в фокусе и без бликов.</p>
 
         <p class="form-error" id="file-error" role="alert" hidden></p>
+        <p class="quality-warning" id="quality-warning" role="status"></p>
 
         <button type="submit" class="action" id="submit-button">Проверить снимок</button>
         <p class="model-status" id="model-status" aria-live="polite">Данные для анализа загрузятся при первом запуске — это займёт несколько секунд.</p>

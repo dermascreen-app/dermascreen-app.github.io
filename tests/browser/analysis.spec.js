@@ -143,7 +143,7 @@ test('проверяет свет и резкость при загрузке ф
   await page.goto('/');
   const file = page.locator('#photo');
   const submit = page.locator('#submit-button');
-  const error = page.locator('#file-error');
+  const warning = page.locator('#quality-warning');
   const result = page.locator('#result');
   const cases = [
     ['nev-phone', 'photo', 'Обычное фото'],
@@ -153,8 +153,8 @@ test('проверяет свет и резкость при загрузке ф
   for (const [name, mode, capture] of cases) {
     await page.locator('input[value="' + mode + '"]').check();
     for (const [effect, hint] of [
-      ['brightness(19%)', /Снимок слишком тёмный.*при хорошем рассеянном свете/],
-      ['blur(14px)', /Снимок выглядит размытым.*Наведите фокус/]
+      ['brightness(52%)', /Снимок слишком тёмный.*при хорошем рассеянном свете/],
+      ['blur(8px)', /Снимок выглядит размытым.*Наведите фокус/]
     ]) {
       const base64 = await page.evaluate(async ({ name, effect }) => {
         const image = new Image();
@@ -180,13 +180,17 @@ test('проверяет свет и резкость при загрузке ф
 
       await file.setInputFiles({ name: name + '.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') });
       await submit.click();
-      await expect(error).toHaveText(hint);
+      await expect(warning).toHaveText(hint);
       await expect(result).toBeHidden();
-      await expect(submit).toBeEnabled();
+      await expect(submit).toHaveText('Всё равно проверить');
+      await submit.click();
+      await expect(result).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator('#result-capture')).toHaveText(capture);
+      await page.locator('#again-button').click();
     }
 
     await file.setInputFiles(path.join(__dirname, '../../web/examples', name + '.jpg'));
-    await expect(error).toBeHidden();
+    await expect(warning).toBeEmpty();
     await submit.click();
     await expect(result).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('#result-capture')).toHaveText(capture);
@@ -199,11 +203,13 @@ test('различает корректный PNG без деталей и по�
   const file = page.locator('#photo');
   await file.setInputFiles(path.join(__dirname, 'solid-224.png'));
   await page.locator('#submit-button').click();
-  await expect(page.locator('#file-error')).toContainText('Снимок выглядит размытым');
+  await expect(page.locator('#quality-warning')).toContainText('Снимок выглядит размытым');
   await expect(page.locator('#result')).toBeHidden();
 
   await file.setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('broken') });
   await page.locator('#submit-button').click();
   await expect(page.locator('#file-error')).toContainText('Снимок не открылся');
+  await expect(page.locator('#quality-warning')).toBeEmpty();
+  await expect(page.locator('#submit-button')).toHaveText('Проверить снимок');
   await expect(page.locator('#result')).toBeHidden();
 });
